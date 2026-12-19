@@ -2,7 +2,8 @@
 
 MCP untuk mengetes server, plugin, dan addon Minecraft dengan game asli di layar virtual tersembunyi (sway headless). Agen AI bisa menyalakan game, masuk ke server atau world, mengetik perintah, mengklik menu, dan memotret layar. Desktop kamu tidak terganggu, karena kursor, keyboard, dan jendela game tes ada di layar virtual sendiri.
 
-- **Java:** client Minecraft Java asli dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Pemain offline (bawaan `TestBot`) langsung masuk ke server lewat quick play, dan resource pack server diterima otomatis.
+- **Java:** client Minecraft Java asli dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Bot offline langsung masuk ke server lewat quick play, dan resource pack server diterima otomatis.
+- **Banyak bot:** jumlah bot Java bisa ditambah sesuai kebutuhan (`java_add_bots`), dan semuanya main bersama di server yang sama. Mereka bisa chat, saling TPA, trade, PvP, atau satu bot jadi pengamat untuk bot lain. Nama bot 1 `TestBot`, lalu `TestBot2`, `TestBot3`, dan seterusnya.
 - **Bedrock:** Minecraft Bedrock lewat Bedrock on Linux. Bisa masuk dan keluar world, mengetik perintah chat, mengklik, dan memotret.
 - **Server Java tes (opsional):** perintah console lewat tmux dan membaca log server.
 
@@ -58,7 +59,9 @@ claude mcp add mc-test -e MC_JAVA_VERSION=26.3 -- node /jalur/ke/mc-test-mcp/mcp
 | Env | Bawaan | Fungsi |
 | --- | --- | --- |
 | `MC_JAVA_VERSION` | `26.3` | Versi Minecraft Java yang dijalankan. Harus sudah diunduh Prism. |
-| `MC_JAVA_NAME` | `TestBot` | Nama pemain offline. |
+| `MC_JAVA_NAME` | `TestBot` | Nama bot 1; bot berikutnya memakai nama ini + nomornya. |
+| `MC_JAVA_XMX` | `1G` | Batas heap Java tiap bot. |
+| `MC_JAVA_MIN_RAM_MB` | `2500` | RAM yang harus masih tersedia sebelum bot baru dinyalakan. |
 | `MC_JAVA_BIN` | Java 25 dari mise, kalau tidak ada `java` di PATH | Program java yang dipakai. |
 | `PRISM_DIR` | `~/.local/share/PrismLauncher` | Folder data Prism. |
 | `MC_TEST_DATA` | `~/.local/share/mc-test-mcp` | Data client tes (options, log, password bot). |
@@ -75,8 +78,10 @@ Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, ka
 
 | Tool | Fungsi |
 | --- | --- |
-| `java_start`, `java_stop` | Nyalakan client Java dan masuk server (sekitar 11 dtk sampai di dunia), atau matikan. |
-| `java_login` | `/login` atau `/register` ke plugin login server. Password bot dibuat sekali di folder data. |
+| `java_add_bots` | Tambah 1, 2, 3, atau lebih bot sekaligus (sekitar 11 dtk per bot), bisa langsung login. Berhenti dengan pesan kalau RAM tidak cukup. |
+| `java_bots` | Daftar bot yang sedang jalan. |
+| `java_start`, `java_stop` | Nyalakan satu bot tertentu, atau matikan satu bot (`all: true` untuk semua). |
+| `java_login` | `/login` atau `/register` ke plugin login server. Password tiap bot dibuat sekali di folder datanya. Pesan plugin login biasanya tampil sebagai title, jadi cek dengan `java_screenshot`. |
 | `java_command`, `java_type`, `java_keys` | Perintah chat, ketik teks, tekan tombol. |
 | `java_click_slot`, `java_hover_slot` | Klik atau tunjuk slot menu chest (slot 0 = kiri atas). Posisinya dihitung dari skala GUI 2. |
 | `java_click`, `java_hover`, `java_screenshot` | Klik atau tunjuk titik layar 1280x720, foto layar utuh atau sebagian. |
@@ -88,11 +93,15 @@ Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, ka
 | `bedrock_command`, `bedrock_click`, `bedrock_keys`, `bedrock_type` | Perintah chat, klik, tombol, ketik. |
 | `bedrock_screenshot`, `bedrock_screen_state`, `bedrock_log` | Foto layar, nama layar sekarang (menu, daftar, muat, jeda, chat, dunia, lain), log konten. |
 
+Semua tool `java_*` punya pilihan `bot` (bawaan 1) untuk memilih bot mana yang dikendalikan.
+
 Tanpa MCP, script yang sama bisa dipakai langsung dari terminal, misalnya `java/java.sh mulai`, `java/java.sh perintah "/help"`, `java/java.sh foto a.png`, `bedrock/bedrock.sh mulai`. Daftar perintahnya ada di komentar paling atas tiap script.
 
 ## Batasan
 
-- Hanya satu client Java tes dan satu Bedrock tes sekaligus.
+- Satu bot Java memakai sekitar 1 GB RAM (diukur di Minecraft 26.3: 0,94-0,98 GB per bot). Supaya ringan, tiap bot memakai render distance 2, 30 fps, grafis minimal, heap 1 GB, dan SerialGC. Bot baru tidak dinyalakan kalau RAM tersisa kurang dari `MC_JAVA_MIN_RAM_MB`, jadi game dan program lain tetap punya ruang. Matikan bot yang tidak dipakai dengan `java_stop`.
+- Bedrock hanya satu sekaligus: Bedrock on Linux menjalankan satu game per akun.
+- Plugin login dengan batas akun per IP (misalnya AuthMe `max-registrations-per-ip`) akan menolak bot ke sekian, karena semua bot datang dari IP yang sama. Naikkan batas itu di server tes.
 - Skala GUI Java dikunci 2. Pengenalan layar Bedrock butuh skala GUI 100%, jadi selama tes `gfx_guiscale_offset` di options.txt Bedrock diubah ke 0 dan dikembalikan saat `bedrock_stop`.
 - Bedrock tidak boleh sedang terbuka di desktop saat `bedrock_start`.
 - `java_wait_still` bisa habis waktu kalau dunia penuh gerakan (hujan, mob). Itu bukan error game.

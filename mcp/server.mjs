@@ -20,9 +20,9 @@ const SERVER_TMUX = process.env.MC_JAVA_SERVER_TMUX ?? "";
 const SERVER_LOG = process.env.MC_JAVA_SERVER_LOG ?? "";
 const NO_SERVER = { ok: false, text: "Isi MC_JAVA_SERVER_TMUX dan MC_JAVA_SERVER_LOG di konfigurasi MCP untuk memakai tool server." };
 
-function run(file, args, timeoutMs = 120_000) {
+function run(file, args, timeoutMs = 120_000, env = {}) {
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: timeoutMs, maxBuffer: 8 << 20 }, (error, stdout, stderr) => {
+    execFile(file, args, { timeout: timeoutMs, maxBuffer: 8 << 20, env: { ...process.env, ...env } }, (error, stdout, stderr) => {
       const out = `${stdout}${stderr}`.trim();
       resolve({ ok: !error, text: out || (error ? String(error.message) : "ok") });
     });
@@ -32,11 +32,11 @@ function run(file, args, timeoutMs = 120_000) {
 const text = (result) => ({ content: [{ type: "text", text: result.text }], isError: !result.ok });
 
 // Foto disimpan ke folder sementara lalu dikirim sebagai gambar, supaya agen benar-benar melihat layarnya.
-async function photo(script, extra) {
+async function photo(script, extra, env = {}) {
   const dir = await mkdtemp(join(tmpdir(), "mc-test-"));
   const file = join(dir, "layar.png");
   try {
-    const result = await run(script, ["foto", file, ...extra], 20_000);
+    const result = await run(script, ["foto", file, ...extra], 20_000, env);
     if (!result.ok) {
       return text(result);
     }
@@ -47,7 +47,7 @@ async function photo(script, extra) {
   }
 }
 
-const server = new McpServer({ name: "mc-test", version: "0.2.0" });
+const server = new McpServer({ name: "mc-test", version: "0.3.0" });
 const region = {
   x: z.number().int().optional().describe("Kiri potongan, piksel layar 1280x720"),
   y: z.number().int().optional(),
@@ -58,36 +58,82 @@ const button = z.enum(["left", "right"]).default("left");
 const buttonCode = (b) => (b === "right" ? "2" : "1");
 
 // ---- Java ----
-server.tool("java_start", "Nyalakan client Minecraft Java tersembunyi (1280x720, skala GUI 2) dan masuk ke server. Selesai saat pemain di dunia.",
-  { address: z.string().default("127.0.0.1:25565") },
-  async ({ address }) => text(await run(JAVA_SH, ["mulai", address], 300_000)));
-server.tool("java_stop", "Matikan client Java tes dan layarnya.", {}, async () => text(await run(JAVA_SH, ["stop"])));
-server.tool("java_login", "Login ke plugin login server offline-mode (daftar otomatis kalau belum). Password bot disimpan lokal.", {},
-  async () => text(await run(JAVA_SH, ["akun"])));
-server.tool("java_screenshot", "Foto layar client Java, utuh atau sebagian (x, y, width, height dalam piksel 1280x720).", region,
-  async ({ x, y, width, height }) => photo(JAVA_SH, x === undefined ? [] : [String(x), String(y), String(width), String(height)]));
-server.tool("java_command", "Ketik perintah chat berurutan di client Java, contoh [\"/menu\"].", { commands: z.array(z.string()).min(1) },
-  async ({ commands }) => text(await run(JAVA_SH, ["perintah", ...commands])));
-server.tool("java_type", "Ketik teks apa adanya (layar input harus sudah terbuka).", { text: z.string() },
-  async ({ text: value }) => text(await run(JAVA_SH, ["ketik", value])));
-server.tool("java_keys", "Tekan tombol berurutan: esc, e, t, enter, f1, f3, f5, 1-9, huruf, dsb.", { keys: z.array(z.string()).min(1) },
-  async ({ keys }) => text(await run(JAVA_SH, ["tombol", ...keys])));
-server.tool("java_click", "Klik di titik layar (piksel 1280x720).", { x: z.number().int(), y: z.number().int(), button },
-  async ({ x, y, button: b }) => text(await run(JAVA_SH, ["klik", String(x), String(y), buttonCode(b)])));
-server.tool("java_hover", "Gerakkan kursor ke titik layar tanpa klik (untuk tooltip).", { x: z.number().int(), y: z.number().int() },
-  async ({ x, y }) => text(await run(JAVA_SH, ["arah", String(x), String(y)])));
-server.tool("java_click_slot", "Klik slot menu chest yang terbuka. Slot 0 = kiri atas chest; sesudah chest: inventory pemain lalu hotbar.",
-  { slot: z.number().int().min(0), rows: z.number().int().min(1).max(6).default(6), button, shift: z.boolean().default(false) },
-  async ({ slot, rows, button: b, shift }) =>
-    text(await run(JAVA_SH, ["slot", String(slot), String(rows), buttonCode(b), ...(shift ? ["shift"] : [])])));
-server.tool("java_hover_slot", "Arahkan kursor ke slot chest tanpa klik, untuk membaca tooltip.",
-  { slot: z.number().int().min(0), rows: z.number().int().min(1).max(6).default(6) },
-  async ({ slot, rows }) => text(await run(JAVA_SH, ["tunjuk", String(slot), String(rows)])));
-server.tool("java_wait_still", "Tunggu layar client Java tenang (menu selesai terbuka, pack selesai dimuat).",
-  { max_seconds: z.number().default(5), quiet_seconds: z.number().default(0.5) },
-  async ({ max_seconds, quiet_seconds }) => text(await run(JAVA_SH, ["diam", String(max_seconds), String(quiet_seconds)])));
-server.tool("java_log", "Baris terakhir log client Java.", { lines: z.number().int().default(30) },
-  async ({ lines }) => text(await run(JAVA_SH, ["log", String(lines)])));
+// Setiap bot punya nomor (1, 2, 3, ...) dengan layar, input, data, dan nama sendiri, jadi beberapa bot bisa main bersama
+// di satu server. Nama bot 1 = MC_JAVA_NAME, bot N = nama itu + N.
+const bot = z.number().int().min(1).max(32).default(1).describe("Nomor bot; bawaan 1");
+const java = (args, botNumber, timeoutMs) => run(JAVA_SH, args, timeoutMs, { MC_BOT: String(botNumber) });
+
+async function runningBots() {
+  const result = await run(JAVA_SH, ["daftar"]);
+  return [...result.text.matchAll(/^bot (\d+) /gm)].map((match) => Number(match[1]));
+}
+
+server.tool("java_start", "Nyalakan satu bot Minecraft Java tersembunyi (1280x720, skala GUI 2) dan masuk ke server. Selesai saat bot di dunia.",
+  { bot, address: z.string().default("127.0.0.1:25565") },
+  async ({ bot: number, address }) => text(await java(["mulai", address], number, 300_000)));
+server.tool("java_add_bots", "Tambah beberapa bot ke server, memakai nomor yang belum terpakai (sekitar 11 dtk per bot). "
+    + "Berhenti dengan pesan kalau RAM tidak cukup untuk bot berikutnya. login = langsung /login atau /register.",
+  { count: z.number().int().min(1).max(8).default(1), address: z.string().default("127.0.0.1:25565"), login: z.boolean().default(false) },
+  async ({ count, address, login }) => {
+    const used = new Set(await runningBots());
+    const numbers = [];
+    for (let number = 1; numbers.length < count; number++) {
+      if (!used.has(number)) {
+        numbers.push(number);
+      }
+    }
+    // Satu per satu: client yang baru mulai belum memakai RAM penuhnya, jadi pengecekan RAM bot berikutnya baru jujur
+    // setelah bot sebelumnya ada di dunia.
+    const results = [];
+    for (const number of numbers) {
+      const started = await java(["mulai", address], number, 300_000);
+      if (started.ok && login) {
+        const logged = await java(["akun"], number);
+        results.push({ ok: logged.ok, text: `${started.text}; login: ${logged.text}` });
+      } else {
+        results.push(started);
+      }
+      if (!started.ok) {
+        break;
+      }
+    }
+    return text({ ok: results.some((result) => result.ok), text: results.map((result) => result.text).join("\n") });
+  });
+server.tool("java_bots", "Daftar bot Java yang sedang jalan: nomor, nama, pid.", {}, async () => text(await run(JAVA_SH, ["daftar"])));
+server.tool("java_stop", "Matikan satu bot Java tes, atau semua bot dengan all.", { bot, all: z.boolean().default(false) },
+  async ({ bot: number, all }) => {
+    const numbers = all ? await runningBots() : [number];
+    const results = await Promise.all(numbers.map((each) => java(["stop"], each)));
+    return text({ ok: results.every((result) => result.ok), text: results.map((result) => result.text).join("\n") || "tidak ada bot yang jalan" });
+  });
+server.tool("java_login", "Login bot ke plugin login server offline-mode (daftar otomatis kalau belum). Password tiap bot disimpan lokal.", { bot },
+  async ({ bot: number }) => text(await java(["akun"], number)));
+server.tool("java_screenshot", "Foto layar bot, utuh atau sebagian (x, y, width, height dalam piksel 1280x720).", { bot, ...region },
+  async ({ bot: number, x, y, width, height }) =>
+    photo(JAVA_SH, x === undefined ? [] : [String(x), String(y), String(width), String(height)], { MC_BOT: String(number) }));
+server.tool("java_command", "Ketik perintah chat berurutan di bot, contoh [\"/menu\"]. Chat biasa juga bisa (tanpa garis miring).",
+  { bot, commands: z.array(z.string()).min(1) },
+  async ({ bot: number, commands }) => text(await java(["perintah", ...commands], number)));
+server.tool("java_type", "Ketik teks apa adanya di bot (layar input harus sudah terbuka).", { bot, text: z.string() },
+  async ({ bot: number, text: value }) => text(await java(["ketik", value], number)));
+server.tool("java_keys", "Tekan tombol berurutan di bot: esc, e, t, enter, f1, f3, f5, 1-9, huruf, dsb.", { bot, keys: z.array(z.string()).min(1) },
+  async ({ bot: number, keys }) => text(await java(["tombol", ...keys], number)));
+server.tool("java_click", "Klik di titik layar bot (piksel 1280x720).", { bot, x: z.number().int(), y: z.number().int(), button },
+  async ({ bot: number, x, y, button: b }) => text(await java(["klik", String(x), String(y), buttonCode(b)], number)));
+server.tool("java_hover", "Gerakkan kursor bot ke titik layar tanpa klik (untuk tooltip).", { bot, x: z.number().int(), y: z.number().int() },
+  async ({ bot: number, x, y }) => text(await java(["arah", String(x), String(y)], number)));
+server.tool("java_click_slot", "Klik slot menu chest yang terbuka di bot. Slot 0 = kiri atas chest; sesudah chest: inventory pemain lalu hotbar.",
+  { bot, slot: z.number().int().min(0), rows: z.number().int().min(1).max(6).default(6), button, shift: z.boolean().default(false) },
+  async ({ bot: number, slot, rows, button: b, shift }) =>
+    text(await java(["slot", String(slot), String(rows), buttonCode(b), ...(shift ? ["shift"] : [])], number)));
+server.tool("java_hover_slot", "Arahkan kursor bot ke slot chest tanpa klik, untuk membaca tooltip.",
+  { bot, slot: z.number().int().min(0), rows: z.number().int().min(1).max(6).default(6) },
+  async ({ bot: number, slot, rows }) => text(await java(["tunjuk", String(slot), String(rows)], number)));
+server.tool("java_wait_still", "Tunggu layar bot tenang (menu selesai terbuka, pack selesai dimuat).",
+  { bot, max_seconds: z.number().default(5), quiet_seconds: z.number().default(0.5) },
+  async ({ bot: number, max_seconds, quiet_seconds }) => text(await java(["diam", String(max_seconds), String(quiet_seconds)], number)));
+server.tool("java_log", "Baris terakhir log client bot (termasuk chat yang diterima).", { bot, lines: z.number().int().default(30) },
+  async ({ bot: number, lines }) => text(await java(["log", String(lines)], number)));
 
 // ---- Server Java (console di tmux) ----
 server.tool("server_command", "Jalankan perintah di console server Java tes (tanpa garis miring), lalu tampilkan log sesudahnya.",

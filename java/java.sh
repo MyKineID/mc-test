@@ -13,14 +13,24 @@
 #   java.sh diam [MAKS] [LAMA]    tunggu layar tenang (bawaan 5 dtk, tenang 0,5 dtk)
 #   java.sh log [n]               baris terakhir log client
 #   java.sh stop
+#   java.sh daftar                bot yang sedang jalan: nomor, nama, pid
+# Banyak bot bisa jalan bersamaan: MC_BOT=2 java.sh mulai menyalakan bot kedua dengan layar, input, data, dan nama sendiri
+# (nama bot 1 = MC_JAVA_NAME, bot N = nama itu + N). Tanpa MC_BOT perintah berlaku untuk bot 1.
 # Skala GUI dikunci 2 (640x360 satuan GUI), jadi rumus posisi slot di `slot` selalu berlaku.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 COMMON=$HERE/../common
-DIR=${XDG_RUNTIME_DIR:-/tmp}/mc-test-java; mkdir -p "$DIR"
-DATA=${MC_TEST_DATA:-$HOME/.local/share/mc-test-mcp}/java
+BOT=${MC_BOT:-1}
+case "$BOT" in ''|*[!0-9]*|0*) echo "MC_BOT harus angka 1 ke atas, bukan '$BOT'"; exit 1 ;; esac
+BASE=${XDG_RUNTIME_DIR:-/tmp}/mc-test-java
+DIR=$BASE/bot$BOT; mkdir -p "$DIR"
+# Bot 1 memakai folder data lama, jadi akun login dan pengaturan yang sudah ada tetap terpakai.
+DATA=${MC_TEST_DATA:-$HOME/.local/share/mc-test-mcp}/java$([ "$BOT" = 1 ] || echo "-$BOT")
 VERSI=${MC_JAVA_VERSION:-26.3}
-NAMA=${MC_JAVA_NAME:-TestBot}
+NAMA=${MC_JAVA_NAME:-TestBot}$([ "$BOT" = 1 ] || echo "$BOT")
+# RAM yang harus masih tersedia sebelum bot baru dinyalakan. Satu bot memakai sekitar 1-1,3 GB, jadi bawaan ini menyisakan
+# lebih dari 1 GB untuk game dan program lain di komputer.
+MIN_RAM_MB=${MC_JAVA_MIN_RAM_MB:-2500}
 # Java 25 dari mise kalau ada, kalau tidak java di PATH; MC_JAVA_BIN menang atas keduanya.
 JAVA=${MC_JAVA_BIN:-$(d=$(mise where java@temurin-25 2>/dev/null) && echo "$d/bin/java" || command -v java)}
 SKALA=2
@@ -43,16 +53,27 @@ siapkan_data() {
   [ -f "$DATA/options.txt" ] || printf '%s\n' "guiScale:$SKALA" renderDistance:4 simulationDistance:5 maxFps:60 fullscreen:false \
     pauseOnLostFocus:false narrator:0 tutorialStep:none skipMultiplayerWarning:true joinedFirstServer:true onboardAccessibility:false \
     soundCategory_master:0.0 'lang:en_us' >"$DATA/options.txt"
-  sed -i "s/^guiScale:.*/guiScale:$SKALA/" "$DATA/options.txt"
+  # Pengaturan ringan dipasang tiap mulai: bot hanya perlu dunia di dekatnya, jadi grafis seminimal mungkin dan 30 fps.
+  local o k
+  for o in "guiScale:$SKALA" renderDistance:2 simulationDistance:5 maxFps:30 enableVsync:false ao:false biomeBlendRadius:0 \
+      mipmapLevels:0 particles:2 'renderClouds:"false"' entityShadows:false entityDistanceScaling:0.5 weatherRadius:3 \
+      cutoutLeaves:false chunkSectionFadeInTime:0 menuBackgroundBlurriness:0 'inactivityFpsLimit:"afk"'; do
+    k=${o%%:*}
+    if grep -q "^$k:" "$DATA/options.txt"; then sed -i "s|^$k:.*|$o|" "$DATA/options.txt"; else echo "$o" >>"$DATA/options.txt"; fi
+  done
   python3 -I "$HERE/server-list.py" "$DATA/servers.dat" "$1"
 }
 case "${1:-}" in
   mulai)
-    if [ -f "$DIR/env" ] && kill -0 "${JAVAPID:-0}" 2>/dev/null; then echo "client tes sudah jalan (pid $JAVAPID)"; exit 0; fi
+    if [ -f "$DIR/env" ] && kill -0 "${JAVAPID:-0}" 2>/dev/null; then echo "bot $BOT ($NAMA) sudah jalan (pid $JAVAPID)"; exit 0; fi
     ALAMAT=${2:-127.0.0.1:25565}
-    [ -x "$DIR/masukan-java" ] || { wayland-scanner client-header "$COMMON/pointer.xml" "$DIR/pointer.h"; wayland-scanner private-code "$COMMON/pointer.xml" "$DIR/pointer.c"
-      wayland-scanner client-header "$COMMON/keyboard.xml" "$DIR/keyboard.h"; wayland-scanner private-code "$COMMON/keyboard.xml" "$DIR/keyboard.c"
-      gcc -O1 -I"$DIR" -o "$DIR/masukan-java" "$COMMON/masukan.c" "$DIR/pointer.c" "$DIR/keyboard.c" -lwayland-client -lxkbcommon -lm; }
+    ram=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+    [ "$ram" -ge "$MIN_RAM_MB" ] || { echo "bot $BOT tidak dinyalakan: RAM tersisa ${ram} MB, butuh ${MIN_RAM_MB} MB (MC_JAVA_MIN_RAM_MB). Matikan bot lain dulu."; exit 1; }
+    rm -f "$DIR/env"
+    # Program input dibangun sekali untuk semua bot; kunci supaya bot yang dinyalakan bersamaan tidak membangunnya berbarengan.
+    ( flock 9; [ -x "$BASE/masukan-java" ] || { wayland-scanner client-header "$COMMON/pointer.xml" "$BASE/pointer.h"; wayland-scanner private-code "$COMMON/pointer.xml" "$BASE/pointer.c"
+      wayland-scanner client-header "$COMMON/keyboard.xml" "$BASE/keyboard.h"; wayland-scanner private-code "$COMMON/keyboard.xml" "$BASE/keyboard.c"
+      gcc -O1 -I"$BASE" -o "$BASE/masukan-java" "$COMMON/masukan.c" "$BASE/pointer.c" "$BASE/keyboard.c" -lwayland-client -lxkbcommon -lm; } ) 9>"$BASE/build.lock"
     siapkan_data "$ALAMAT"
     env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
       setsid sway -c "$HERE/sway.conf" >"$DIR/sway.log" 2>&1 & pid=$!
@@ -60,21 +81,21 @@ case "${1:-}" in
     swaymsg -s "$sock" exec "sh -c 'echo export SWAYPID=$pid WAYLAND_DISPLAY=\$WAYLAND_DISPLAY DISPLAY=\$DISPLAY > $DIR/env'" >/dev/null
     for _ in $(seq 50); do [ -s "$DIR/env" ] && break; sleep 0.1; done; . "$DIR/env"
     rm -f "$DIR/masukan.fifo"; mkfifo "$DIR/masukan.fifo"
-    setsid sh -c "exec 3<>'$DIR/masukan.fifo'; exec '$DIR/masukan-java' <&3" >/dev/null 2>&1 &
+    setsid sh -c "exec 3<>'$DIR/masukan.fifo'; exec '$BASE/masukan-java' <&3" >/dev/null 2>&1 & echo "export INPUTPID=$!" >>"$DIR/env"
     mapfile -d '' ARGS < <(python3 -I "$HERE/luncur.py" "$VERSI" "$NAMA" "$DATA" "$ALAMAT")
     # Log sesi lama dibuang dulu; kalau tidak, pemeriksaan di bawah langsung lolos dari log kemarin.
     : >"$DATA/client.out"; rm -f "$DATA/logs/latest.log"
     (cd "$DATA" && exec setsid "$JAVA" "${ARGS[@]}" >"$DATA/client.out" 2>&1) & jp=$!
-    echo "export JAVAPID=$jp" >>"$DIR/env"
+    echo "export JAVAPID=$jp BOTNAME=$NAMA" >>"$DIR/env"
     # Selesai begitu log client mencatat dunia termuat; resource pack server dimuat sesudahnya, jadi tunggu layar tenang juga.
     for i in $(seq 240); do
-      kill -0 $jp 2>/dev/null || { echo "client mati, lihat: java.sh log"; tail -5 "$DATA/client.out"; exit 1; }
+      kill -0 $jp 2>/dev/null || { echo "bot $BOT mati, lihat: java.sh log"; tail -5 "$DATA/client.out"; exit 1; }
       grep -q "Loaded [0-9]* advancements\|Started [0-9]* sound\|logged in with entity" "$DATA/logs/latest.log" 2>/dev/null && grep -q "Connecting to" "$DATA/logs/latest.log" && break
       sleep 0.5
     done
-    [ "$i" -lt 240 ] || { echo "client belum masuk dunia setelah 120 dtk, lihat: java.sh log"; exit 1; }
+    [ "$i" -lt 240 ] || { echo "bot $BOT belum masuk dunia setelah 120 dtk, lihat: java.sh log"; exit 1; }
     python3 -I "$HERE/layar.py" diam 30 1.5 >/dev/null || true
-    echo "client tes di dunia ($NAMA @ $ALAMAT) setelah $((i / 2)) dtk" ;;
+    echo "bot $BOT di dunia ($NAMA @ $ALAMAT) setelah $((i / 2)) dtk" ;;
   foto) if [ $# -ge 6 ]; then grim -g "$3,$4 $5x$6" "$2"; else grim -o HEADLESS-1 "$2"; fi ;;
   klik) kirim "a $2 $3" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 60" ;;
   arah) kirim "a $2 $3" "s 120" ;;
@@ -98,6 +119,9 @@ case "${1:-}" in
   log) tail -n "${2:-30}" "$DATA/logs/latest.log" ;;
   stop) kill "${JAVAPID:-0}" 2>/dev/null || true; for _ in $(seq 30); do kill -0 "${JAVAPID:-0}" 2>/dev/null || break; sleep 0.2; done
     kill -9 "${JAVAPID:-0}" 2>/dev/null || true; kill "${SWAYPID:-0}" 2>/dev/null || true
-    pkill -f "$DIR/masukan-java" || true; rm -f "$DIR/env"; echo ok ;;
-  *) sed -n 2,15p "$0" ;;
+    kill "${INPUTPID:-0}" 2>/dev/null || true; rm -f "$DIR/env"; echo "bot $BOT berhenti" ;;
+  daftar) out=$(for e in "$BASE"/bot*/env; do [ -f "$e" ] || continue
+      ( . "$e"; n=${e%/env}; n=${n##*/bot}; kill -0 "${JAVAPID:-0}" 2>/dev/null && echo "bot $n ${BOTNAME:-?} pid $JAVAPID" ) || true
+    done | sort -n -k2); echo "${out:-tidak ada bot yang jalan}" ;;
+  *) sed -n 2,19p "$0" ;;
 esac

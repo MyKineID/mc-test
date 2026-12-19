@@ -45,7 +45,9 @@ def main():
     digest[6] = digest[6] & 0x0F | 0x30
     digest[8] = digest[8] & 0x3F | 0x80
     offline = uuid.UUID(bytes=bytes(digest)).hex
-    args = ["-Xms512M", "-Xmx1536M", "-cp", ":".join(jars), meta["mainClass"],
+    # Heap kecil dan SerialGC: bot tidak butuh jeda GC pendek, dan SerialGC mengembalikan heap yang tidak terpakai ke sistem.
+    heap = os.environ.get("MC_JAVA_XMX", "1G")
+    args = ["-Xms256M", f"-Xmx{heap}", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-cp", ":".join(jars), meta["mainClass"],
             "--username", name, "--version", version, "--gameDir", game_dir,
             "--assetsDir", os.path.join(PRISM, "assets"), "--assetIndex", meta["assetIndex"]["id"],
             "--uuid", offline, "--accessToken", "0", "--versionType", "release",
