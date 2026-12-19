@@ -61,7 +61,8 @@ case "${1:-}" in
     rm -f "$DIR/masukan.fifo"; mkfifo "$DIR/masukan.fifo"
     setsid sh -c "exec 3<>'$DIR/masukan.fifo'; exec '$DIR/masukan-java' <&3" >/dev/null 2>&1 &
     mapfile -d '' ARGS < <(python3 -I "$HERE/luncur.py" "$VERSI" "$NAMA" "$DATA" "$ALAMAT")
-    : >"$DATA/client.out"
+    # Log sesi lama dibuang dulu; kalau tidak, pemeriksaan di bawah langsung lolos dari log kemarin.
+    : >"$DATA/client.out"; rm -f "$DATA/logs/latest.log"
     (cd "$DATA" && exec setsid "$JAVA" "${ARGS[@]}" >"$DATA/client.out" 2>&1) & jp=$!
     echo "export JAVAPID=$jp" >>"$DIR/env"
     # Selesai begitu log client mencatat dunia termuat; resource pack server dimuat sesudahnya, jadi tunggu layar tenang juga.
@@ -70,6 +71,7 @@ case "${1:-}" in
       grep -q "Loaded [0-9]* advancements\|Started [0-9]* sound\|logged in with entity" "$DATA/logs/latest.log" 2>/dev/null && grep -q "Connecting to" "$DATA/logs/latest.log" && break
       sleep 0.5
     done
+    [ "$i" -lt 240 ] || { echo "client belum masuk dunia setelah 120 dtk, lihat: java.sh log"; exit 1; }
     python3 -I "$HERE/layar.py" diam 30 1.5 >/dev/null || true
     echo "client tes di dunia ($NAMA @ $ALAMAT) setelah $((i / 2)) dtk" ;;
   foto) if [ $# -ge 6 ]; then grim -g "$3,$4 $5x$6" "$2"; else grim -o HEADLESS-1 "$2"; fi ;;
