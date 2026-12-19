@@ -1,35 +1,99 @@
 # mc-test-mcp
 
-MCP untuk mengetes server dan addon Minecraft dengan game asli di layar virtual tersembunyi (sway headless). Desktop pemilik tidak terganggu: kursor, keyboard, dan jendela game tes semuanya ada di layar virtual sendiri.
+MCP untuk mengetes server, plugin, dan addon Minecraft dengan game asli di layar virtual tersembunyi (sway headless). Agen AI bisa menyalakan game, masuk ke server atau world, mengetik perintah, mengklik menu, dan memotret layar. Desktop kamu tidak terganggu, karena kursor, keyboard, dan jendela game tes ada di layar virtual sendiri.
 
-- **Java:** client Minecraft Java asli (bawaan 26.3) dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Nama offline `KiwBot`, langsung masuk ke server lewat quick play, resource pack server diterima otomatis.
-- **Bedrock:** membungkus `ForgeMine/tools/game/layar.sh` yang sudah ada (giliran, masuk/keluar world, perintah, foto).
-- **Server Java tes:** perintah console lewat tmux `kiwtest` dan log `kiwjava-testserver/console.log`.
+- **Java:** client Minecraft Java asli dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Pemain offline (bawaan `TestBot`) langsung masuk ke server lewat quick play, dan resource pack server diterima otomatis.
+- **Bedrock:** Minecraft Bedrock lewat Bedrock on Linux. Bisa masuk dan keluar world, mengetik perintah chat, mengklik, dan memotret.
+- **Server Java tes (opsional):** perintah console lewat tmux dan membaca log server.
 
-## Pakai
-
-Terdaftar di `~/.config/opencode/opencode.json` sebagai server MCP `mc-test` (aktif di sesi OpenCode berikutnya). Tool utama:
-
-| Tool | Fungsi |
-| --- | --- |
-| `java_start`, `java_stop` | Nyalakan client Java dan masuk server (~11 dtk sampai di dunia), atau matikan. |
-| `java_login` | `/login` atau `/register` ke plugin login server; password bot dibuat sekali di folder data. |
-| `java_command`, `java_type`, `java_keys` | Perintah chat, ketik teks, tekan tombol. |
-| `java_click_slot`, `java_hover_slot` | Klik atau tunjuk slot menu chest (slot 0 = kiri atas), posisi dihitung dari skala GUI 2. |
-| `java_click`, `java_hover`, `java_screenshot` | Klik/tunjuk titik layar 1280x720, foto layar utuh atau sebagian. |
-| `java_wait_still`, `java_log` | Tunggu layar tenang, baca log client. |
-| `server_command`, `server_log` | Console server Java tes. |
-| `bedrock_*` | Sama seperti `layar.sh`: `take_turn`/`release` wajib sebelum mengirim input. |
-
-Tanpa MCP, script yang sama bisa dipakai langsung: `java/java.sh mulai`, `java/java.sh perintah "/menu"`, `java/java.sh foto a.png`, dan seterusnya (lihat komentar di atas `java/java.sh`).
+Hanya untuk Linux. Sudah dicoba di Arch (Omarchy, Hyprland).
 
 ## Kebutuhan
 
-- `sway`, `grim`, `wayland-scanner`, `gcc`, `tmux`, Node 24, Java 25 (lewat mise).
-- Versi Minecraft Java yang dites harus sudah pernah dibuka sekali di Prism, supaya library dan asetnya ada.
+- `sway`, `swaymsg`, `grim`, `wayland-scanner`, `gcc`, `libxkbcommon`, `python3`, Node 20 atau lebih baru.
+- **Java:** Java 25 (untuk Minecraft 26.x) dan [Prism Launcher](https://prismlauncher.org). Versi Minecraft yang mau dites harus sudah pernah dibuka sekali di Prism, supaya library dan asetnya sudah terunduh.
+- **Bedrock:** [Bedrock on Linux](https://github.com/minecraft-linux) sebagai AppImage, sudah login dan pernah dibuka.
+- `tmux` kalau mau memakai tool server.
+
+## Pasang
+
+```sh
+unzip mc-test-mcp.zip && cd mc-test-mcp
+npm install
+```
+
+Lalu daftarkan sebagai server MCP lokal. Perintahnya `node /jalur/ke/mc-test-mcp/mcp/server.mjs`.
+
+**OpenCode** (`~/.config/opencode/opencode.json`):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "mc-test": {
+        "type": "local",
+        "command": ["node", "/jalur/ke/mc-test-mcp/mcp/server.mjs"],
+        "environment": {
+          "MC_JAVA_VERSION": "26.3",
+          "MC_JAVA_SERVER_TMUX": "mcserver",
+          "MC_JAVA_SERVER_LOG": "/jalur/ke/server/console.log"
+        }
+      }
+    }
+  }
+}
+```
+
+Tambahkan bagian `mc-test` saja kalau `opencode.json` kamu sudah berisi pengaturan lain.
+
+**Claude Code:**
+
+```sh
+claude mcp add mc-test -e MC_JAVA_VERSION=26.3 -- node /jalur/ke/mc-test-mcp/mcp/server.mjs
+```
+
+## Pengaturan (env)
+
+| Env | Bawaan | Fungsi |
+| --- | --- | --- |
+| `MC_JAVA_VERSION` | `26.3` | Versi Minecraft Java yang dijalankan. Harus sudah diunduh Prism. |
+| `MC_JAVA_NAME` | `TestBot` | Nama pemain offline. |
+| `MC_JAVA_BIN` | Java 25 dari mise, kalau tidak ada `java` di PATH | Program java yang dipakai. |
+| `PRISM_DIR` | `~/.local/share/PrismLauncher` | Folder data Prism. |
+| `MC_TEST_DATA` | `~/.local/share/mc-test-mcp` | Data client tes (options, log, password bot). |
+| `MC_JAVA_SERVER_TMUX` | kosong | Nama sesi tmux tempat console server berjalan. |
+| `MC_JAVA_SERVER_LOG` | kosong | File log console server, misalnya hasil `./start.sh 2>&1 \| tee console.log`. |
+| `BOL_APP` | `~/Games/BedrockOnLinux/*.AppImage` | AppImage Bedrock on Linux. |
+| `MC_BEDROCK_DATA` | folder akun yang terakhir dipakai | Folder `.../Users/<id>/games/com.mojang`. |
+| `MC_BEDROCK_INSTALL` | kosong | Perintah shell yang memasang addon kamu ke world tes; dipakai `bedrock_reload`. |
+| `MC_BEDROCK_LAYAR` | `bedrock/bedrock.sh` | Script Bedrock lain dengan perintah yang sama. |
+
+Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, karena client tes masuk tanpa akun Microsoft.
+
+## Tool
+
+| Tool | Fungsi |
+| --- | --- |
+| `java_start`, `java_stop` | Nyalakan client Java dan masuk server (sekitar 11 dtk sampai di dunia), atau matikan. |
+| `java_login` | `/login` atau `/register` ke plugin login server. Password bot dibuat sekali di folder data. |
+| `java_command`, `java_type`, `java_keys` | Perintah chat, ketik teks, tekan tombol. |
+| `java_click_slot`, `java_hover_slot` | Klik atau tunjuk slot menu chest (slot 0 = kiri atas). Posisinya dihitung dari skala GUI 2. |
+| `java_click`, `java_hover`, `java_screenshot` | Klik atau tunjuk titik layar 1280x720, foto layar utuh atau sebagian. |
+| `java_wait_still`, `java_log` | Tunggu layar tenang, baca log client. |
+| `server_command`, `server_log` | Console server Java tes. |
+| `bedrock_take_turn`, `bedrock_release` | Ambil dan kembalikan giliran memakai game Bedrock, kalau beberapa agen bekerja bersamaan. |
+| `bedrock_start`, `bedrock_stop` | Nyalakan Bedrock sampai menu utama, atau matikan. |
+| `bedrock_enter_world`, `bedrock_leave_world`, `bedrock_reload` | Masuk ke world (baris di daftar Play), keluar, pasang addon lalu masuk lagi. |
+| `bedrock_command`, `bedrock_click`, `bedrock_keys`, `bedrock_type` | Perintah chat, klik, tombol, ketik. |
+| `bedrock_screenshot`, `bedrock_screen_state`, `bedrock_log` | Foto layar, nama layar sekarang (menu, daftar, muat, jeda, chat, dunia, lain), log konten. |
+
+Tanpa MCP, script yang sama bisa dipakai langsung dari terminal, misalnya `java/java.sh mulai`, `java/java.sh perintah "/help"`, `java/java.sh foto a.png`, `bedrock/bedrock.sh mulai`. Daftar perintahnya ada di komentar paling atas tiap script.
 
 ## Batasan
 
-- Hanya satu client Java tes sekaligus. Data client (options, log, password bot) ada di `~/.local/share/mc-test-mcp/java`.
-- `java_wait_still` bisa habis waktu kalau dunia penuh gerakan (hujan, mob); itu bukan error game.
-- Bedrock tetap memakai satu game bergantian dengan agen lain; aturannya ada di skill `minecraft-layar-tes`.
+- Hanya satu client Java tes dan satu Bedrock tes sekaligus.
+- Skala GUI Java dikunci 2. Pengenalan layar Bedrock butuh skala GUI 100%, jadi selama tes `gfx_guiscale_offset` di options.txt Bedrock diubah ke 0 dan dikembalikan saat `bedrock_stop`.
+- Bedrock tidak boleh sedang terbuka di desktop saat `bedrock_start`.
+- `java_wait_still` bisa habis waktu kalau dunia penuh gerakan (hujan, mob). Itu bukan error game.
+- Kalau sebuah perintah tidak membuka menu, `esc` sesudahnya membuka menu pause dan perintah berikutnya tidak masuk. Foto layar dulu kalau ragu.

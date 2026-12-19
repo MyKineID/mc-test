@@ -20,8 +20,9 @@ COMMON=$HERE/../common
 DIR=${XDG_RUNTIME_DIR:-/tmp}/mc-test-java; mkdir -p "$DIR"
 DATA=${MC_TEST_DATA:-$HOME/.local/share/mc-test-mcp}/java
 VERSI=${MC_JAVA_VERSION:-26.3}
-NAMA=${MC_JAVA_NAME:-KiwBot}
-JAVA=${MC_JAVA_BIN:-$(mise where java@temurin-25 2>/dev/null)/bin/java}
+NAMA=${MC_JAVA_NAME:-TestBot}
+# Java 25 dari mise kalau ada, kalau tidak java di PATH; MC_JAVA_BIN menang atas keduanya.
+JAVA=${MC_JAVA_BIN:-$(d=$(mise where java@temurin-25 2>/dev/null) && echo "$d/bin/java" || command -v java)}
 SKALA=2
 [ -f "$DIR/env" ] && . "$DIR/env"
 kirim() { printf '%s\n' "$@" >"$DIR/masukan.fifo"; }
@@ -90,7 +91,7 @@ case "${1:-}" in
   # Jeda ada di antrean masukan (s MS), karena sleep di sini tidak menahan tombol yang masih antre dan perintah bisa terpotong.
   perintah) shift; for c in "$@"; do kirim "k 20 1" "s 40" "k 20 0" "s 250"; "$0" ketik "$c"; kirim "s 150" "k 28 1" "s 40" "k 28 0" "s 300"
       sleep "$(( (600 + ${#c} * 30) / 1000 )).$(( (600 + ${#c} * 30) % 1000 / 100 ))"; done ;;
-  # Login plugin server offline-mode (KiwEssentials /register, /login). Password bot dibuat sekali dan hanya disimpan di folder data.
+  # Plugin login server offline-mode (/register dan /login, seperti AuthMe atau KiwEssentials). Password bot dibuat sekali dan hanya disimpan di folder data.
   akun) [ -f "$DATA/password" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 16 >"$DATA/password")
     p=$(cat "$DATA/password"); "$0" perintah "/login $p"; sleep 0.5; "$0" perintah "/register $p $p" ;;
   diam) python3 -I "$HERE/layar.py" diam "${2:-5}" "${3:-0.5}" ;;

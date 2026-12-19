@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // MCP untuk mengetes Minecraft di layar virtual tersembunyi: client Java asli (java/java.sh) dan Bedrock
-// (layar.sh dari ForgeMine). Setiap tool memanggil script yang sama dengan yang dipakai manual, jadi hasil
+// (bedrock/bedrock.sh). Setiap tool memanggil script yang sama dengan yang dipakai manual, jadi hasil
 // tes lewat MCP dan lewat terminal selalu sama.
 import { execFile } from "node:child_process";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -13,11 +13,12 @@ import { z } from "zod";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const JAVA_SH = join(ROOT, "java", "java.sh");
-const BEDROCK_SH = process.env.MC_BEDROCK_LAYAR
-  ?? join(process.env.HOME, "Projects/main-project/ForgeMine/tools/game/layar.sh");
-const SERVER_TMUX = process.env.MC_JAVA_SERVER_TMUX ?? "kiwtest";
-const SERVER_LOG = process.env.MC_JAVA_SERVER_LOG
-  ?? join(process.env.HOME, "Projects/main-project/kiwjava-testserver/console.log");
+// Script Bedrock lain dengan perintah yang sama boleh dipakai, supaya giliran tetap satu kunci dengan alat lama.
+const BEDROCK_SH = process.env.MC_BEDROCK_LAYAR || join(ROOT, "bedrock", "bedrock.sh");
+// Server Java tes yang console-nya berjalan di tmux dan ditulis ke file log, misalnya: ./start.sh | tee console.log
+const SERVER_TMUX = process.env.MC_JAVA_SERVER_TMUX ?? "";
+const SERVER_LOG = process.env.MC_JAVA_SERVER_LOG ?? "";
+const NO_SERVER = { ok: false, text: "Isi MC_JAVA_SERVER_TMUX dan MC_JAVA_SERVER_LOG di konfigurasi MCP untuk memakai tool server." };
 
 function run(file, args, timeoutMs = 120_000) {
   return new Promise((resolve) => {
@@ -92,6 +93,9 @@ server.tool("java_log", "Baris terakhir log client Java.", { lines: z.number().i
 server.tool("server_command", "Jalankan perintah di console server Java tes (tanpa garis miring), lalu tampilkan log sesudahnya.",
   { command: z.string(), wait_ms: z.number().int().default(1500) },
   async ({ command, wait_ms }) => {
+    if (!SERVER_TMUX || !SERVER_LOG) {
+      return text(NO_SERVER);
+    }
     const before = (await readFile(SERVER_LOG, "utf8").catch(() => "")).length;
     const sent = await run("tmux", ["send-keys", "-t", SERVER_TMUX, command, "Enter"]);
     if (!sent.ok) {
@@ -103,6 +107,9 @@ server.tool("server_command", "Jalankan perintah di console server Java tes (tan
   });
 server.tool("server_log", "Baris terakhir log server Java tes, bisa disaring.", { lines: z.number().int().default(40), filter: z.string().optional() },
   async ({ lines, filter }) => {
+    if (!SERVER_LOG) {
+      return text(NO_SERVER);
+    }
     let all = (await readFile(SERVER_LOG, "utf8")).split("\n");
     if (filter) {
       all = all.filter((line) => line.includes(filter));
@@ -110,7 +117,7 @@ server.tool("server_log", "Baris terakhir log server Java tes, bisa disaring.", 
     return text({ ok: true, text: all.slice(-lines).join("\n") });
   });
 
-// ---- Bedrock (layar.sh ForgeMine) ----
+// ---- Bedrock (bedrock/bedrock.sh) ----
 server.tool("bedrock_take_turn", "Ambil giliran memakai game Bedrock tes (wajib sebelum mengirim input). Kembalikan dengan bedrock_release.",
   { name: z.string() }, async ({ name }) => text(await run(BEDROCK_SH, ["pinjam", name], 130_000)));
 server.tool("bedrock_release", "Kembalikan giliran game Bedrock tes.", { name: z.string() },
@@ -119,10 +126,11 @@ server.tool("bedrock_start", "Nyalakan Minecraft Bedrock di layar virtual sampai
   async () => text(await run(BEDROCK_SH, ["mulai"], 300_000)));
 server.tool("bedrock_stop", "Matikan Bedrock tes dan kembalikan pengaturan game pemilik.", {},
   async () => text(await run(BEDROCK_SH, ["stop"], 60_000)));
-server.tool("bedrock_enter_world", "Masuk ke world tes dari menu utama.", {}, async () => text(await run(BEDROCK_SH, ["masuk"], 180_000)));
+server.tool("bedrock_enter_world", "Masuk ke world dari menu utama. row = baris di daftar Play (1 = terakhir dimainkan).",
+  { row: z.number().int().min(1).default(1) }, async ({ row }) => text(await run(BEDROCK_SH, ["masuk", String(row)], 180_000)));
 server.tool("bedrock_leave_world", "Keluar ke daftar world.", {}, async () => text(await run(BEDROCK_SH, ["keluar"], 60_000)));
-server.tool("bedrock_reload", "Keluar, pasang addon terbaru ke world tes, lalu masuk lagi.", {},
-  async () => text(await run(BEDROCK_SH, ["ulang"], 240_000)));
+server.tool("bedrock_reload", "Keluar, pasang addon terbaru (perintah MC_BEDROCK_INSTALL), lalu masuk lagi ke world baris row.",
+  { row: z.number().int().min(1).default(1) }, async ({ row }) => text(await run(BEDROCK_SH, ["ulang", String(row)], 240_000)));
 server.tool("bedrock_screenshot", "Foto layar Bedrock tes (1280x720).", {}, async () => photo(BEDROCK_SH, []));
 server.tool("bedrock_screen_state", "Nama layar Bedrock sekarang: menu, daftar, muat, jeda, chat, dunia, lain.", {},
   async () => text(await run(BEDROCK_SH, ["tahap"])));
