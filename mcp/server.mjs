@@ -47,7 +47,7 @@ async function photo(script, extra) {
   }
 }
 
-const server = new McpServer({ name: "mc-test", version: "0.1.0" });
+const server = new McpServer({ name: "mc-test", version: "0.2.0" });
 const region = {
   x: z.number().int().optional().describe("Kiri potongan, piksel layar 1280x720"),
   y: z.number().int().optional(),
