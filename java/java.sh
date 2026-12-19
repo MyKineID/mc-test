@@ -4,12 +4,14 @@
 #   java.sh foto a.png [X Y L T]  ambil gambar layar, atau potongan X,Y lebar L tinggi T (piksel layar)
 #   java.sh klik X Y [1|2]        klik kiri (1) atau kanan (2) di titik itu
 #   java.sh arah X Y              gerakkan kursor saja (untuk membaca tooltip)
+#   java.sh tekan [1|2] [MS]      di dunia: tombol mouse di bidikan tanpa menggerakkan kursor (1 pukul, 2 pakai), ditahan MS (bawaan 60)
 #   java.sh slot N [BARIS] [1|2] [shift]   klik slot N menu chest yang terbuka (BARIS = jumlah baris chest, bawaan 6)
 #   java.sh tunjuk N [BARIS]      kursor ke slot N tanpa klik (tooltip)
 #   java.sh tombol esc e          tekan tombol berurutan
 #   java.sh ketik "teks"          ketik teks
 #   java.sh perintah "/menu" ...  jalankan perintah chat berurutan
-#   java.sh akun                  login ke plugin login server (daftar dulu kalau belum)
+#   java.sh akun                  login ke plugin login server (daftar dulu kalau belum); bot yang mati di-respawn dulu
+#   java.sh hidup                 tekan Respawn kalau layar "You Died!" tampil (di layar itu chat tidak bisa dibuka)
 #   java.sh diam [MAKS] [LAMA]    tunggu layar tenang (bawaan 5 dtk, tenang 0,5 dtk)
 #   java.sh log [n]               baris terakhir log client
 #   java.sh stop
@@ -36,6 +38,10 @@ JAVA=${MC_JAVA_BIN:-$(d=$(mise where java@temurin-25 2>/dev/null) && echo "$d/bi
 SKALA=2
 [ -f "$DIR/env" ] && . "$DIR/env"
 kirim() { printf '%s\n' "$@" >"$DIR/masukan.fifo"; }
+# Antrean masukan berjalan sendiri; tunggu sepanjang jeda "s MS" yang baru dikirim, supaya langkah berikutnya (misalnya membaca
+# darah pemain dari console) tidak mendahului klik yang masih antre.
+selesai() { local ms=0 x; for x in "$@"; do [[ $x == s\ * ]] && ms=$((ms + ${x#s })); done; sleep "$((ms / 1000)).$(printf %03d $((ms % 1000)))"; }
+antre() { kirim "$@"; selesai "$@"; }
 declare -A K=([esc]=1 [1]=2 [2]=3 [3]=4 [4]=5 [5]=6 [6]=7 [7]=8 [8]=9 [9]=10 [0]=11 [-]=12 [=]=13 [bksp]=14 [tab]=15 [q]=16 [w]=17 [e]=18 [r]=19 [t]=20
   [y]=21 [u]=22 [i]=23 [o]=24 [p]=25 [enter]=28 [ctrl]=29 [a]=30 [s]=31 [d]=32 [f]=33 [g]=34 [h]=35 [j]=36 [k]=37 [l]=38 [;]=39 [shift]=42 [z]=44 [x]=45
   [c]=46 [v]=47 [b]=48 [n]=49 [m]=50 [,]=51 [.]=52 [/]=53 [space]=57 [f1]=59 [f2]=60 [f3]=61 [f5]=63 [f11]=87 ["'"]=40 ["["]=26 ["]"]=27 ["\\"]=43)
@@ -97,13 +103,15 @@ case "${1:-}" in
     python3 -I "$HERE/layar.py" diam 30 1.5 >/dev/null || true
     echo "bot $BOT di dunia ($NAMA @ $ALAMAT) setelah $((i / 2)) dtk" ;;
   foto) if [ $# -ge 6 ]; then grim -g "$3,$4 $5x$6" "$2"; else grim -o HEADLESS-1 "$2"; fi ;;
-  klik) kirim "a $2 $3" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 60" ;;
-  arah) kirim "a $2 $3" "s 120" ;;
+  klik) antre "a $2 $3" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 60" ;;
+  arah) antre "a $2 $3" "s 120" ;;
+  # Di dunia game mengunci kursor, dan pindahan kursor absolut (seperti di klik) terbaca sebagai gerakan kamera.
+  tekan) antre "b ${2:-1} 1" "s ${3:-60}" "b ${2:-1} 0" "s 100" ;;
   slot) read -r x y < <(titik_slot "$2" "${3:-6}")
-    if [ "${5:-}" = shift ]; then kirim "k 42 1" "a $x $y" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 40" "k 42 0" "s 60"
-    else kirim "a $x $y" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 60"; fi ;;
-  tunjuk) read -r x y < <(titik_slot "$2" "${3:-6}"); kirim "a $x $y" "s 150" ;;
-  tombol) shift; for n in "$@"; do kirim "k ${K[$n]} 1" "s 60" "k ${K[$n]} 0" "s 60"; done ;;
+    if [ "${5:-}" = shift ]; then antre "k 42 1" "a $x $y" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 40" "k 42 0" "s 60"
+    else antre "a $x $y" "s 80" "b ${4:-1} 1" "s 60" "b ${4:-1} 0" "s 60"; fi ;;
+  tunjuk) read -r x y < <(titik_slot "$2" "${3:-6}"); antre "a $x $y" "s 150" ;;
+  tombol) shift; for n in "$@"; do antre "k ${K[$n]} 1" "s 60" "k ${K[$n]} 0" "s 60"; done ;;
   ketik) t=$2; for ((i=0;i<${#t};i++)); do c=${t:i:1}; sh=
       case "$c" in ' ') c=space;; '"') c="'"; sh=1;; '{') c='['; sh=1;; '}') c=']'; sh=1;; [A-Z]) c=${c,}; sh=1;; '@') c=2; sh=1;; '_') c=-; sh=1;;
         ':') c=';'; sh=1;; '!') c=1; sh=1;; '#') c=3; sh=1;; '$') c=4; sh=1;; '%') c=5; sh=1;; '&') c=7; sh=1;; '*') c=8; sh=1;; '(') c=9; sh=1;; ')') c=0; sh=1;;
@@ -114,7 +122,10 @@ case "${1:-}" in
       sleep "$(( (600 + ${#c} * 30) / 1000 )).$(( (600 + ${#c} * 30) % 1000 / 100 ))"; done ;;
   # Plugin login server offline-mode (/register dan /login, seperti AuthMe atau KiwEssentials). Password bot dibuat sekali dan hanya disimpan di folder data.
   akun) [ -f "$DATA/password" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 16 >"$DATA/password")
-    p=$(cat "$DATA/password"); "$0" perintah "/login $p"; sleep 0.5; "$0" perintah "/register $p $p" ;;
+    "$0" hidup; p=$(cat "$DATA/password"); "$0" perintah "/login $p"; sleep 0.5; "$0" perintah "/register $p $p" ;;
+  # Tombol Respawn baru aktif sekitar 1 dtk setelah layar mati muncul, jadi dicoba beberapa kali.
+  hidup) for _ in 1 2 3 4 5; do python3 -I "$HERE/layar.py" mati || { echo hidup; exit 0; }
+      kirim "a 640 343" "s 80" "b 1 1" "s 60" "b 1 0" "s 60"; sleep 1; done; echo "masih di layar mati"; exit 1 ;;
   diam) python3 -I "$HERE/layar.py" diam "${2:-5}" "${3:-0.5}" ;;
   log) tail -n "${2:-30}" "$DATA/logs/latest.log" ;;
   stop) kill "${JAVAPID:-0}" 2>/dev/null || true; for _ in $(seq 30); do kill -0 "${JAVAPID:-0}" 2>/dev/null || break; sleep 0.2; done
@@ -123,5 +134,5 @@ case "${1:-}" in
   daftar) out=$(for e in "$BASE"/bot*/env; do [ -f "$e" ] || continue
       ( . "$e"; n=${e%/env}; n=${n##*/bot}; kill -0 "${JAVAPID:-0}" 2>/dev/null && echo "bot $n ${BOTNAME:-?} pid $JAVAPID" ) || true
     done | sort -n -k2); echo "${out:-tidak ada bot yang jalan}" ;;
-  *) sed -n 2,19p "$0" ;;
+  *) sed -n 2,21p "$0" ;;
 esac

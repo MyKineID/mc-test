@@ -3,7 +3,7 @@
 MCP untuk mengetes server, plugin, dan addon Minecraft dengan game asli di layar virtual tersembunyi (sway headless). Agen AI bisa menyalakan game, masuk ke server atau world, mengetik perintah, mengklik menu, dan memotret layar. Desktop kamu tidak terganggu, karena kursor, keyboard, dan jendela game tes ada di layar virtual sendiri.
 
 - **Java:** client Minecraft Java asli dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Bot offline langsung masuk ke server lewat quick play, dan resource pack server diterima otomatis.
-- **Banyak bot:** jumlah bot Java bisa ditambah sesuai kebutuhan (`java_add_bots`), dan semuanya main bersama di server yang sama. Mereka bisa chat, saling TPA, trade, PvP, atau satu bot jadi pengamat untuk bot lain. Nama bot 1 `TestBot`, lalu `TestBot2`, `TestBot3`, dan seterusnya.
+- **Banyak bot:** jumlah bot Java bisa ditambah sesuai kebutuhan (`java_add_bots`), dan semuanya main bersama di server yang sama. Nama bot 1 `TestBot`, lalu `TestBot2`, `TestBot3`, dan seterusnya. Yang sudah dicoba dengan 2 bot di server Paper 26.3: chat, `/msg`, `/pay`, `/tpa` sampai benar-benar pindah tempat, PvP (darah turun tiap pukulan), dan vanish dilihat dari bot lain.
 - **Bedrock:** Minecraft Bedrock lewat Bedrock on Linux. Bisa masuk dan keluar world, mengetik perintah chat, mengklik, dan memotret.
 - **Server Java tes (opsional):** perintah console lewat tmux dan membaca log server.
 
@@ -84,7 +84,9 @@ Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, ka
 | `java_login` | `/login` atau `/register` ke plugin login server. Password tiap bot dibuat sekali di folder datanya. Pesan plugin login biasanya tampil sebagai title, jadi cek dengan `java_screenshot`. |
 | `java_command`, `java_type`, `java_keys` | Perintah chat, ketik teks, tekan tombol. |
 | `java_click_slot`, `java_hover_slot` | Klik atau tunjuk slot menu chest (slot 0 = kiri atas). Posisinya dihitung dari skala GUI 2. |
-| `java_click`, `java_hover`, `java_screenshot` | Klik atau tunjuk titik layar 1280x720, foto layar utuh atau sebagian. |
+| `java_mouse` | Di dunia: pukul (kiri) atau pakai/interaksi (kanan) di bidikan tanpa menggerakkan kursor, bisa ditahan (makan, busur). |
+| `java_click`, `java_hover`, `java_screenshot` | Untuk menu: klik atau tunjuk titik layar 1280x720. Foto layar utuh atau sebagian. Di dunia jangan pakai `java_click`, karena kursor yang dipindah ikut memutar kamera. |
+| `java_respawn` | Tekan Respawn kalau bot sedang di layar "You Died!" (`java_login` melakukannya sendiri). |
 | `java_wait_still`, `java_log` | Tunggu layar tenang, baca log client. |
 | `server_command`, `server_log` | Console server Java tes. |
 | `bedrock_take_turn`, `bedrock_release` | Ambil dan kembalikan giliran memakai game Bedrock, kalau beberapa agen bekerja bersamaan. |
@@ -105,4 +107,5 @@ Tanpa MCP, script yang sama bisa dipakai langsung dari terminal, misalnya `java/
 - Skala GUI Java dikunci 2. Pengenalan layar Bedrock butuh skala GUI 100%, jadi selama tes `gfx_guiscale_offset` di options.txt Bedrock diubah ke 0 dan dikembalikan saat `bedrock_stop`.
 - Bedrock tidak boleh sedang terbuka di desktop saat `bedrock_start`.
 - `java_wait_still` bisa habis waktu kalau dunia penuh gerakan (hujan, mob). Itu bukan error game.
+- Di world dengan mob, bot survival bisa mati saat tes. Pakai difficulty peaceful atau creative kalau mob tidak sedang dites.
 - Kalau sebuah perintah tidak membuka menu, `esc` sesudahnya membuka menu pause dan perintah berikutnya tidak masuk. Foto layar dulu kalau ragu.

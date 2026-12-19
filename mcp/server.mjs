@@ -108,6 +108,8 @@ server.tool("java_stop", "Matikan satu bot Java tes, atau semua bot dengan all."
   });
 server.tool("java_login", "Login bot ke plugin login server offline-mode (daftar otomatis kalau belum). Password tiap bot disimpan lokal.", { bot },
   async ({ bot: number }) => text(await java(["akun"], number)));
+server.tool("java_respawn", "Tekan Respawn kalau bot sedang di layar \"You Died!\" (di layar itu chat dan perintah tidak bisa dipakai).", { bot },
+  async ({ bot: number }) => text(await java(["hidup"], number)));
 server.tool("java_screenshot", "Foto layar bot, utuh atau sebagian (x, y, width, height dalam piksel 1280x720).", { bot, ...region },
   async ({ bot: number, x, y, width, height }) =>
     photo(JAVA_SH, x === undefined ? [] : [String(x), String(y), String(width), String(height)], { MC_BOT: String(number) }));
@@ -118,8 +120,12 @@ server.tool("java_type", "Ketik teks apa adanya di bot (layar input harus sudah 
   async ({ bot: number, text: value }) => text(await java(["ketik", value], number)));
 server.tool("java_keys", "Tekan tombol berurutan di bot: esc, e, t, enter, f1, f3, f5, 1-9, huruf, dsb.", { bot, keys: z.array(z.string()).min(1) },
   async ({ bot: number, keys }) => text(await java(["tombol", ...keys], number)));
-server.tool("java_click", "Klik di titik layar bot (piksel 1280x720).", { bot, x: z.number().int(), y: z.number().int(), button },
+server.tool("java_click", "Klik di titik layar bot (piksel 1280x720), untuk menu dan layar. Di dunia pakai java_mouse: kursor yang dipindah memutar kamera.", { bot, x: z.number().int(), y: z.number().int(), button },
   async ({ bot: number, x, y, button: b }) => text(await java(["klik", String(x), String(y), buttonCode(b)], number)));
+server.tool("java_mouse", "Di dunia: tombol mouse di bidikan (tengah layar) tanpa menggerakkan kursor. left = pukul atau hancurkan, "
+    + "right = pakai atau interaksi (NPC, pintu, makan). hold_ms menahan tombol (makan, menarik busur). Untuk menu pakai java_click.",
+  { bot, button, hold_ms: z.number().int().min(20).max(10_000).default(60) },
+  async ({ bot: number, button: b, hold_ms }) => text(await java(["tekan", buttonCode(b), String(hold_ms)], number, 30_000)));
 server.tool("java_hover", "Gerakkan kursor bot ke titik layar tanpa klik (untuk tooltip).", { bot, x: z.number().int(), y: z.number().int() },
   async ({ bot: number, x, y }) => text(await java(["arah", String(x), String(y)], number)));
 server.tool("java_click_slot", "Klik slot menu chest yang terbuka di bot. Slot 0 = kiri atas chest; sesudah chest: inventory pemain lalu hotbar.",
