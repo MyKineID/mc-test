@@ -1,29 +1,32 @@
 # mc-test-mcp
 
-MCP untuk mengetes server, plugin, dan addon Minecraft dengan game asli di layar virtual tersembunyi (sway headless). Agen AI bisa menyalakan game, masuk ke server atau world, mengetik perintah, mengklik menu, dan memotret layar. Desktop kamu tidak terganggu, karena kursor, keyboard, dan jendela game tes ada di layar virtual sendiri.
+MCP buat tes plugin Java dan addon Bedrock lewat client Minecraft asli. Game jalan di layar virtual sendiri (sway headless), terpisah dari desktop yang kamu pakai. Agen bisa kirim input, klik menu, ambil screenshot, dan baca log.
 
-- **Java:** client Minecraft Java asli dijalankan langsung dengan `java`, memakai library dan aset yang sudah diunduh Prism Launcher. Bot offline langsung masuk ke server lewat quick play, dan resource pack server diterima otomatis.
-- **Banyak bot:** jumlah bot Java bisa ditambah sesuai kebutuhan (`java_add_bots`), dan semuanya main bersama di server yang sama. Nama bot 1 `TestBot`, lalu `TestBot2`, `TestBot3`, dan seterusnya. Yang sudah dicoba dengan 2 bot di server Paper 26.3: chat, `/msg`, `/pay`, `/tpa` sampai benar-benar pindah tempat, PvP (darah turun tiap pukulan), dan vanish dilihat dari bot lain.
-- **Bedrock:** Minecraft Bedrock lewat Bedrock on Linux. Bisa masuk dan keluar world, mengetik perintah chat, mengklik, dan memotret.
-- **Server Java tes (opsional):** perintah console lewat tmux dan membaca log server.
+- Java memakai library dan aset dari Prism Launcher. Client masuk ke server dalam mode offline lewat quick play dan menerima resource pack server otomatis.
+- `java_add_bots` menambah client Java untuk tes bareng di satu server. Nama bawaannya `TestBot`, `TestBot2`, dan seterusnya.
+- Bedrock memakai Bedrock on Linux, satu client sekaligus.
+- Console server Java bisa dikendalikan lewat tmux kalau dikonfigurasi.
 
-Hanya untuk Linux. Sudah dicoba di Arch (Omarchy, Hyprland).
+Hanya untuk Linux. Pengujian sejauh ini di Arch dengan Omarchy/Hyprland.
 
 ## Kebutuhan
 
 - `sway`, `swaymsg`, `grim`, `wayland-scanner`, `gcc`, `libxkbcommon`, `python3`, Node 20 atau lebih baru.
-- **Java:** Java 25 (untuk Minecraft 26.x) dan [Prism Launcher](https://prismlauncher.org). Versi Minecraft yang mau dites harus sudah pernah dibuka sekali di Prism, supaya library dan asetnya sudah terunduh.
-- **Bedrock:** [Bedrock on Linux](https://github.com/minecraft-linux) sebagai AppImage, sudah login dan pernah dibuka.
+- Untuk Java: Java 25 (Minecraft 26.x) dan [Prism Launcher](https://prismlauncher.org). Buka dulu versi Minecraft yang mau dites di Prism agar library dan asetnya terunduh.
+- Untuk Bedrock: [Bedrock on Linux](https://github.com/minecraft-linux) berupa AppImage, sudah login dan pernah dibuka.
 - `tmux` kalau mau memakai tool server.
 
 ## Pasang
 
 ```sh
-unzip mc-test-mcp.zip && cd mc-test-mcp
+git clone https://github.com/MyKineID/mc-test.git
+cd mc-test
 npm install
 ```
 
-Lalu daftarkan sebagai server MCP lokal. Perintahnya `node /jalur/ke/mc-test-mcp/mcp/server.mjs`.
+Kalau tidak pakai Git, [download ZIP](https://github.com/MyKineID/mc-test/archive/refs/heads/master.zip), ekstrak, lalu jalankan `npm install` di folder hasil ekstrak.
+
+Daftarkan `node /jalur/ke/mc-test/mcp/server.mjs` sebagai server MCP lokal. Ganti jalurnya dengan lokasi folder di komputermu.
 
 **OpenCode** (`~/.config/opencode/opencode.json`):
 
@@ -34,7 +37,7 @@ Lalu daftarkan sebagai server MCP lokal. Perintahnya `node /jalur/ke/mc-test-mcp
     "servers": {
       "mc-test": {
         "type": "local",
-        "command": ["node", "/jalur/ke/mc-test-mcp/mcp/server.mjs"],
+        "command": ["node", "/jalur/ke/mc-test/mcp/server.mjs"],
         "environment": {
           "MC_JAVA_VERSION": "26.3",
           "MC_JAVA_SERVER_TMUX": "mcserver",
@@ -51,7 +54,7 @@ Tambahkan bagian `mc-test` saja kalau `opencode.json` kamu sudah berisi pengatur
 **Claude Code:**
 
 ```sh
-claude mcp add mc-test -e MC_JAVA_VERSION=26.3 -- node /jalur/ke/mc-test-mcp/mcp/server.mjs
+claude mcp add mc-test -e MC_JAVA_VERSION=26.3 -- node /jalur/ke/mc-test/mcp/server.mjs
 ```
 
 ## Pengaturan (env)
@@ -78,7 +81,7 @@ Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, ka
 
 | Tool | Fungsi |
 | --- | --- |
-| `java_add_bots` | Tambah 1, 2, 3, atau lebih bot sekaligus (sekitar 11 dtk per bot), bisa langsung login. Berhenti dengan pesan kalau RAM tidak cukup. |
+| `java_add_bots` | Tambah bot ke server, bisa langsung login. Berhenti kalau RAM tidak cukup. |
 | `java_bots` | Daftar bot yang sedang jalan. |
 | `java_start`, `java_stop` | Nyalakan satu bot tertentu, atau matikan satu bot (`all: true` untuk semua). |
 | `java_login` | `/login` atau `/register` ke plugin login server. Password tiap bot dibuat sekali di folder datanya. Pesan plugin login biasanya tampil sebagai title, jadi cek dengan `java_screenshot`. |
@@ -95,13 +98,22 @@ Server Java untuk tes sebaiknya `online-mode=false` dan hanya di `127.0.0.1`, ka
 | `bedrock_command`, `bedrock_click`, `bedrock_keys`, `bedrock_type` | Perintah chat, klik, tombol, ketik. |
 | `bedrock_screenshot`, `bedrock_screen_state`, `bedrock_log` | Foto layar, nama layar sekarang (menu, daftar, muat, jeda, chat, dunia, lain), log konten. |
 
-Semua tool `java_*` punya pilihan `bot` (bawaan 1) untuk memilih bot mana yang dikendalikan.
+Tool yang mengendalikan satu client Java punya pilihan `bot` (bawaan 1). `java_add_bots` memakai `count`, sedangkan `java_bots` menampilkan daftar client yang sedang jalan.
 
-Tanpa MCP, script yang sama bisa dipakai langsung dari terminal, misalnya `java/java.sh mulai`, `java/java.sh perintah "/help"`, `java/java.sh foto a.png`, `bedrock/bedrock.sh mulai`. Daftar perintahnya ada di komentar paling atas tiap script.
+Script-nya juga bisa dipakai langsung dari root repo:
+
+```sh
+java/java.sh mulai
+java/java.sh perintah "/help"
+java/java.sh foto a.png
+bedrock/bedrock.sh mulai
+```
+
+Daftar perintah ada di komentar paling atas tiap script.
 
 ## Batasan
 
-- Satu bot Java memakai sekitar 1 GB RAM (diukur di Minecraft 26.3: 0,94-0,98 GB per bot). Supaya ringan, tiap bot memakai render distance 2, 30 fps, grafis minimal, heap 1 GB, dan SerialGC. Bot baru tidak dinyalakan kalau RAM tersisa kurang dari `MC_JAVA_MIN_RAM_MB`, jadi game dan program lain tetap punya ruang. Matikan bot yang tidak dipakai dengan `java_stop`.
+- Setelan bawaan Java: render distance 2, 30 fps, grafis minimal, heap 1 GB, dan SerialGC. Bot baru tidak dinyalakan kalau RAM tersedia kurang dari `MC_JAVA_MIN_RAM_MB` (bawaan 2500 MB). Matikan bot yang tidak dipakai dengan `java_stop`.
 - Bedrock hanya satu sekaligus: Bedrock on Linux menjalankan satu game per akun.
 - Plugin login dengan batas akun per IP (misalnya AuthMe `max-registrations-per-ip`) akan menolak bot ke sekian, karena semua bot datang dari IP yang sama. Naikkan batas itu di server tes.
 - Skala GUI Java dikunci 2. Pengenalan layar Bedrock butuh skala GUI 100%, jadi selama tes `gfx_guiscale_offset` di options.txt Bedrock diubah ke 0 dan dikembalikan saat `bedrock_stop`.
